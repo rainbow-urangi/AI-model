@@ -35,3 +35,14 @@ class TrainConfig:
     dropout: float = float(os.getenv("DROPOUT", "0.1"))
 
     model_dir: str = os.getenv("MODEL_DIR", "./artifacts/event_transformer_v0")
+
+    # Input/output options for both the existing DB pipeline and external POCs.
+    data_source: str = os.getenv("DATA_SOURCE", "db")
+    csv_path: str = os.getenv("CSV_PATH", "")
+    column_mapping_path: str = os.getenv("COLUMN_MAPPING_PATH", "")
+    boundary_threshold: float = float(os.getenv("BOUNDARY_THRESHOLD", "0.5"))
+    step_model_path: str = os.getenv("STEP_MODEL_PATH", "")
+    workflow_output_path: str = os.getenv(
+        "WORKFLOW_OUTPUT_PATH",
+        "./artifacts/workflows.jsonl",
+    )

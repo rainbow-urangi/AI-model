@@ -12,14 +12,13 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, random_split
 from tqdm import tqdm
 
+from adapters import build_adapter
 from config import DBConfig, TrainConfig
-from db import fetch_candidate_case_ids, fetch_case_events, fetch_case_clusters
 from vocab import Vocab
 from dataset import (
     BrowserEventDataset,
     CaseSequence,
     collate_browser_events,
-    rle_dedupe_rows,
     status_bucket,
 )
 from model import EventTransformerEncoder
@@ -36,44 +35,10 @@ def build_cases_from_db(
     db_cfg: DBConfig,
     train_cfg: TrainConfig,
 ) -> list[CaseSequence]:
-    case_ids = fetch_candidate_case_ids(
-        db_cfg=db_cfg,
-        rule_version=train_cfg.rule_version,
-        min_seq_len_clean=train_cfg.min_seq_len_clean,
-    )
+    """Backward-compatible entry point for callers that explicitly need DB data."""
+    from adapters.current_db_adapter import CurrentDBCaseAdapter
 
-    print(f"[data] candidate cases={len(case_ids)}")
-
-    events_by_case = fetch_case_events(
-        db_cfg=db_cfg,
-        case_ids=case_ids,
-        rule_version=train_cfg.rule_version,
-    )
-
-    clusters = fetch_case_clusters(
-        db_cfg=db_cfg,
-        model_version=train_cfg.cluster_model_version,
-    )
-
-    cases: list[CaseSequence] = []
-
-    for cid in case_ids:
-        rows = events_by_case.get(cid, [])
-        rows = rle_dedupe_rows(rows)
-
-        if len(rows) < train_cfg.min_seq_len_clean:
-            continue
-
-        cases.append(
-            CaseSequence(
-                case_id=cid,
-                rows=rows[: train_cfg.max_seq_len],
-                variant_id=clusters.get(cid),
-            )
-        )
-
-    print(f"[data] usable cases={len(cases)}")
-    return cases
+    return CurrentDBCaseAdapter(db_cfg, train_cfg).load_cases()
 
 
 def build_vocabs(cases: list[CaseSequence]) -> dict[str, Vocab]:
@@ -116,7 +81,7 @@ def train():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"[device] {device}")
 
-    cases = build_cases_from_db(db_cfg, train_cfg)
+    cases = build_adapter(db_cfg, train_cfg).load_cases()
     if len(cases) < 10:
         raise RuntimeError("학습 가능한 case가 너무 적습니다. seq_len_clean 조건 또는 ETL 결과를 확인하세요.")
 
